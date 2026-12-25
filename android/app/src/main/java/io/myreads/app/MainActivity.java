@@ -12,6 +12,7 @@ import android.webkit.WebView;
 import io.myreads.app.tts.ZijianTtsPlugin;
 import io.myreads.app.tts.ZijianAccessibilityPlugin;
 import io.myreads.app.update.UpdatePlugin;
+import io.myreads.app.sources.Shuba69Plugin;
 
 public class MainActivity extends BridgeActivity {
     private static final String RECOVERY_TIME = "myreads.rendererRecoveryTime";
@@ -22,6 +23,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ZijianTtsPlugin.class);
         registerPlugin(ZijianAccessibilityPlugin.class);
         registerPlugin(UpdatePlugin.class);
+        registerPlugin(Shuba69Plugin.class);
         super.onCreate(savedInstanceState);
         if (bridge == null) return;
         bridge.addWebViewListener(new WebViewListener() {

@@ -1,10 +1,16 @@
-import { Capacitor, CapacitorHttp } from "@capacitor/core";
+import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { checkRequestUrl } from "./packages";
 import type { RequestOptions } from "../types";
+const shuba69 = registerPlugin<{
+  request(options: { id: string; url: string; keyword?: string }): Promise<{ html: string }>;
+  cancel(options: { id: string }): Promise<void>;
+}>("Shuba69");
+
 export async function sourceRequest(
   options: RequestOptions,
   domains: string[],
   signal?: AbortSignal,
+  sourceId?: string,
 ): Promise<string> {
   const url = checkRequestUrl(options.url, domains);
   const method = options.method ?? "GET";
@@ -24,7 +30,17 @@ export async function sourceRequest(
   }
   signal?.throwIfAborted();
   let text: string;
-  if (Capacitor.isNativePlatform()) {
+  if (sourceId === "com.69shuba" && url.origin === "https://www.69shuba.com" && Capacitor.getPlatform() === "android") {
+    const id = crypto.randomUUID();
+    const keyword = method === "POST" ? new URLSearchParams(options.body).get("searchkey") : undefined;
+    if (keyword === null) throw new Error("69 书吧搜索参数无效");
+    const cancel = () => { void shuba69.cancel({ id }).catch(() => {}); };
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      text = (await shuba69.request({ id, url: url.href, keyword })).html;
+      signal?.throwIfAborted();
+    } finally { signal?.removeEventListener("abort", cancel); }
+  } else if (Capacitor.isNativePlatform()) {
     const result = await CapacitorHttp.request({
       url: url.href,
       method,

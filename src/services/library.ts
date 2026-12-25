@@ -51,7 +51,25 @@ export async function initialize() {
     await storage.put("settings:bootstrapped", true);
   }
   await upgradeBundledSources(state.sources, installSource);
+  await installBundledShuba69();
   state.initialized = true;
+}
+async function installBundledShuba69() {
+  const shubaSeed = "settings:bundled-shuba69";
+  if (!(await storage.get(shubaSeed))) {
+    if (!state.sources.some((source) => source.manifest.id === "com.69shuba")) {
+      try {
+        const response = await fetch("/sources/shuba69.booksource");
+        if (!response.ok) throw new Error("内置 69 书吧书源加载失败");
+        const pack = validatePackage(await response.json());
+        if (pack.manifest.id !== "com.69shuba") throw new Error("内置 69 书吧书源 ID 不匹配");
+        await installSource(pack);
+        await storage.put(shubaSeed, true);
+      } catch {
+        // Retry on the next startup, while keeping the existing library available.
+      }
+    } else await storage.put(shubaSeed, true);
+  }
 }
 export async function installSource(pack: SourcePackage) {
   const index = state.sources.findIndex(

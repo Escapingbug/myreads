@@ -83,6 +83,7 @@ export class SourceRuntime {
             data.options as RequestOptions,
             this.pack.manifest.domains,
             controller.signal,
+            this.pack.manifest.id,
           );
           this.send({ kind: "response", id: data.id, text });
         } catch (error) {

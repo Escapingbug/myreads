@@ -2,13 +2,13 @@
 
 Android 小说阅读器，支持动态书源、搜索、章节下载、离线阅读和本地听书。
 
-[国内下载 APK](https://gitee.com/anciety/myreads/releases/latest) · [GitHub 备用下载](https://github.com/escapingbug/myreads/releases/latest) · [版本说明](docs/releases/0.3.15.md)
+[国内下载 APK](https://gitee.com/anciety/myreads/releases/latest) · [GitHub 备用下载](https://github.com/escapingbug/myreads/releases/latest) · [版本说明](docs/releases/0.3.16.md)
 
 ## 使用
 
 安装 Release 中的 `zijian-*.apk`，支持 Android 7.0 及以上、arm64-v8a / x86_64。
 
-- 在「搜索」选择书源，搜索书名并下载章节；「书架」打开已保存小说离线阅读。
+- 在「搜索」选择「69书吧」或其他书源，搜索书名并下载章节；「书架」打开已保存小说离线阅读。
 - 在「书源」导入 ZIP / JSON / HTTPS 书源包。书源包含脚本，请选择可信来源。
 - 「听书」页下载 Audio8 Realistic Air 模型（约 1.16 GB），下载后可离线听书。首次加载会另外生成权重缓存，建议预留至少 2 GB 空间。阅读器的耳机按钮可从当前段落开始，支持自然中文、中英混读、倍速及后台播放。
 - 「设置 → 语音无障碍模式」由协助者首次配置，先下载并加载本地语音模型。进入后自动接着上次的书听，没有记录时介绍推荐书。喜欢点“就听这本”，不喜欢点“换一本”，应用自动准备章节后开播。播放页提供暂停/继续、换一本和更多功能，不需要先学会搜索或操作书架。右上角始终可退出，底部有返回和帮助。
