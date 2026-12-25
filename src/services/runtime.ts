@@ -125,7 +125,7 @@ export class SourceRuntime {
         this.dispose(new DOMException("操作已取消", "AbortError"));
       const timer = setTimeout(
         () => this.dispose(new Error("书源执行超时，请重试")),
-        60000,
+        this.pack.manifest.id === "com.69shuba" ? 180000 : 60000,
       );
       this.calls.set(id, {
         resolve: (value) => finish(undefined, value),

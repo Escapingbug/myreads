@@ -1,14 +1,17 @@
 package io.myreads.app.sources;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.ViewGroup;
+import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import com.getcapacitor.JSObject;
@@ -26,6 +29,8 @@ public final class Shuba69Plugin extends Plugin {
     private static final String HOME = "https://www.69shuba.com";
     private static final String SEARCH = "/modules/article/search.php";
     private static final int MAX_HTML = 8 * 1024 * 1024;
+    private static final long LOAD_TIMEOUT_MS = 90_000;
+    private static final long CHALLENGE_TIMEOUT_MS = 120_000;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayDeque<Load> queue = new ArrayDeque<>();
     private Load active;
@@ -38,7 +43,7 @@ public final class Shuba69Plugin extends Plugin {
         Uri uri = Uri.parse(url);
         String path = uri.getEncodedPath();
         boolean search = SEARCH.equals(path);
-        if (!id.matches("[a-zA-Z0-9-]{1,80}") || !allowed(uri) || path == null ||
+        if (!id.matches("[a-zA-Z0-9-]{1,80}") || !site(uri) || path == null ||
                 !(search || path.matches("/book/[0-9]{1,12}(?:\\.htm|/)") || path.matches("/txt/[0-9]{1,12}/[0-9]{1,16}")) ||
                 (keyword != null && (!search || keyword.trim().isEmpty() || keyword.length() > 200))) {
             call.reject("69 书吧请求无效");
@@ -65,10 +70,23 @@ public final class Shuba69Plugin extends Plugin {
         });
     }
 
-    private static boolean allowed(Uri uri) {
-        return "https".equals(uri.getScheme()) &&
-                ("www.69shuba.com".equals(uri.getHost()) || "69shuba.com".equals(uri.getHost())) &&
+    private static boolean httpsHost(Uri uri, String host) {
+        return uri != null && "https".equals(uri.getScheme()) && host.equals(uri.getHost()) &&
                 uri.getUserInfo() == null && (uri.getPort() == -1 || uri.getPort() == 443);
+    }
+
+    private static boolean site(Uri uri) {
+        return httpsHost(uri, "www.69shuba.com") || httpsHost(uri, "69shuba.com");
+    }
+
+    private static boolean challengeHost(Uri uri) {
+        return httpsHost(uri, "challenges.cloudflare.com");
+    }
+
+    private static boolean navigable(Uri uri) {
+        if (uri == null) return false;
+        if ("about".equals(uri.getScheme())) return true;
+        return site(uri) || challengeHost(uri);
     }
 
     private void next() {
@@ -94,7 +112,7 @@ public final class Shuba69Plugin extends Plugin {
         WebView view;
         AlertDialog dialog;
         boolean submitted, waitingForSearch, finished, hadHttpError;
-        int navigation;
+        int navigation, httpStatus;
 
         Load(PluginCall call, String id, String url, String keyword) {
             this.call = call;
@@ -104,28 +122,40 @@ public final class Shuba69Plugin extends Plugin {
         }
 
         void start() {
-            view = new WebView(getActivity());
+            Activity activity = getActivity();
+            if (activity == null || activity.isFinishing()) {
+                finish(null, "应用已关闭");
+                return;
+            }
+            view = new WebView(activity);
             view.getSettings().setJavaScriptEnabled(true);
             view.getSettings().setDomStorageEnabled(true);
             view.getSettings().setAllowFileAccess(false);
             view.getSettings().setAllowContentAccess(false);
             view.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            CookieManager cookies = CookieManager.getInstance();
+            cookies.setAcceptCookie(true);
+            cookies.setAcceptThirdPartyCookies(view, true);
             view.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) {
-                    return request.isForMainFrame() && !allowed(request.getUrl());
+                    return request.isForMainFrame() && !navigable(request.getUrl());
                 }
                 @Override public void onPageStarted(WebView web, String location, Bitmap icon) {
                     navigation++;
                     waitingForSearch = false;
                     hadHttpError = false;
-                    if (!allowed(Uri.parse(location))) main.post(() -> finish(null, "69 书吧页面跳转到未知地址"));
+                    httpStatus = 0;
+                    Uri target = Uri.parse(location);
+                    if (!navigable(target)) main.post(() -> finish(null, "69 书吧页面跳转到未知地址"));
                 }
                 @Override public void onPageFinished(WebView web, String location) {
-                    if (!finished && allowed(Uri.parse(location)))
+                    if (!finished && navigable(Uri.parse(location)))
                         inspect(navigation);
                 }
-                @Override public void onReceivedHttpError(WebView web, WebResourceRequest request, android.webkit.WebResourceResponse response) {
-                    if (request.isForMainFrame()) hadHttpError = true;
+                @Override public void onReceivedHttpError(WebView web, WebResourceRequest request, WebResourceResponse response) {
+                    if (!request.isForMainFrame()) return;
+                    httpStatus = response.getStatusCode();
+                    hadHttpError = httpStatus != 403;
                 }
                 @Override public void onReceivedError(WebView web, WebResourceRequest request, WebResourceError error) {
                     if (request.isForMainFrame()) main.post(() -> finish(null, "无法连接 69 书吧，请检查网络后重试"));
@@ -135,13 +165,31 @@ public final class Shuba69Plugin extends Plugin {
                     return true;
                 }
             });
-            main.postDelayed(timeout, 50_000);
+            ViewGroup root = activity.findViewById(android.R.id.content);
+            if (root != null) {
+                view.setAlpha(0f);
+                root.addView(view, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            armTimeout(LOAD_TIMEOUT_MS);
             view.loadUrl(keyword != null ? HOME + SEARCH : url);
         }
 
+        private void armTimeout(long delay) {
+            main.removeCallbacks(timeout);
+            main.postDelayed(timeout, delay);
+        }
+
         private void inspect(int generation) {
-            if (finished || generation != navigation || waitingForSearch || view.getUrl() == null ||
-                    !allowed(Uri.parse(view.getUrl()))) return;
+            if (finished || generation != navigation || waitingForSearch || view == null || view.getUrl() == null) return;
+            Uri current = Uri.parse(view.getUrl());
+            if (!navigable(current)) return;
+            if (challengeHost(current)) {
+                showChallenge();
+                armTimeout(CHALLENGE_TIMEOUT_MS);
+                main.postDelayed(() -> inspect(generation), 900);
+                return;
+            }
+            if (!site(current)) return;
             view.evaluateJavascript("""
                 (() => {
                   if (!document.body || document.readyState === 'loading') return 'wait';
@@ -159,6 +207,7 @@ public final class Shuba69Plugin extends Plugin {
                 }
                 if ("\"challenge\"".equals(value)) {
                     showChallenge();
+                    armTimeout(CHALLENGE_TIMEOUT_MS);
                     main.postDelayed(() -> inspect(generation), 900);
                     return;
                 }
@@ -183,6 +232,7 @@ public final class Shuba69Plugin extends Plugin {
                         if (json == null || json.length() > MAX_HTML * 2) throw new IllegalArgumentException();
                         String html = new JSONArray("[" + json + "]").optString(0, "");
                         if (html.trim().isEmpty() || html.length() > MAX_HTML || "null".equals(json)) throw new IllegalArgumentException();
+                        CookieManager.getInstance().flush();
                         finish(html, null);
                     } catch (Exception error) { finish(null, "无法读取 69 书吧页面"); }
                 });
@@ -214,8 +264,15 @@ public final class Shuba69Plugin extends Plugin {
         }
 
         private void showChallenge() {
-            if (dialog != null) return;
-            dialog = new AlertDialog.Builder(getActivity())
+            if (dialog != null || view == null) return;
+            Activity activity = getActivity();
+            if (activity == null || activity.isFinishing()) {
+                finish(null, "应用已关闭");
+                return;
+            }
+            if (view.getParent() instanceof ViewGroup parent) parent.removeView(view);
+            view.setAlpha(1f);
+            dialog = new AlertDialog.Builder(activity)
                     .setTitle("69 书吧站点验证")
                     .setView(view)
                     .setNegativeButton("取消", (window, which) -> finish(null, "已取消站点验证"))

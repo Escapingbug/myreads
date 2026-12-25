@@ -18,6 +18,10 @@ function adapter(pages: Record<string, string>) {
   return { source: new Function("sdk", script + "\nreturn source;")({ request, parseHTML }), request };
 }
 
+it("keeps the packed booksource aligned with the source script", () => {
+  expect(script).toBe(readFileSync("public/sources/shuba69.source.js", "utf8"));
+});
+
 it("loads a search result through book details, ordered chapters and clean readable paragraphs", async () => {
   const searchUrl = origin + "/modules/article/search.php";
   const { source, request } = adapter({
